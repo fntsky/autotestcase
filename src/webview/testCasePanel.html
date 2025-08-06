@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C++ 测试用例</title>
+    <style>
+        body {
+            font-family: var(--vscode-font-family);
+            font-size: var(--vscode-font-size);
+            color: var(--vscode-foreground);
+            background-color: var(--vscode-editor-background);
+            padding: 0;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 选项卡样式 */
+        .tab-container {
+            display: flex;
+            background-color: var(--vscode-tab-inactiveBackground);
+            border-bottom: 1px solid var(--vscode-widget-border);
+        }
+
+        .tab {
+            padding: 12px 20px;
+            cursor: pointer;
+            border: none;
+            background-color: var(--vscode-tab-inactiveBackground);
+            color: var(--vscode-tab-inactiveForeground);
+            font-size: var(--vscode-font-size);
+            border-right: 1px solid var(--vscode-widget-border);
+            transition: all 0.2s;
+        }
+
+        .tab:hover {
+            background-color: var(--vscode-tab-hoverBackground);
+        }
+
+        .tab.active {
+            background-color: var(--vscode-tab-activeBackground);
+            color: var(--vscode-tab-activeForeground);
+            border-bottom: 2px solid var(--vscode-textLink-foreground);
+        }
+
+        /* 选项卡内容 */
+        .tab-content {
+            flex: 1;
+            display: none;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            min-height: calc(100vh - 120px);
+        }
+
+        .section {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .section-title {
+            font-weight: bold;
+            color: var(--vscode-foreground);
+            font-size: 16px;
+            padding: 8px 0;
+            border-bottom: 2px solid var(--vscode-textLink-foreground);
+            margin-bottom: 8px;
+        }
+
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--vscode-input-border);
+            background-color: var(--vscode-input-background);
+            color: var(--vscode-input-foreground);
+            font-family: var(--vscode-editor-font-family);
+            font-size: var(--vscode-editor-font-size);
+            resize: vertical;
+            border-radius: 4px;
+            box-sizing: border-box;
+            line-height: 1.4;
+        }
+
+        textarea:focus {
+            outline: 2px solid var(--vscode-focusBorder);
+            border-color: var(--vscode-focusBorder);
+        }
+
+        #testInput {
+            min-height: 200px;
+        }
+
+        #testResult {
+            min-height: 300px;
+            font-family: var(--vscode-editor-font-family);
+            background-color: var(--vscode-textCodeBlock-background);
+            border: 1px solid var(--vscode-widget-border);
+            color: var(--vscode-foreground);
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.5;
+        }
+
+        /* 链接获取样例区域样式 */
+        .url-input-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 20px;
+            background-color: var(--vscode-inputOption-activeBackground);
+            border-radius: 8px;
+            border: 1px solid var(--vscode-widget-border);
+        }
+
+        .url-input-section {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        #urlInput {
+            flex: 1;
+            min-height: 36px;
+            resize: none;
+        }
+
+        .fetch-status {
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 13px;
+            margin-top: 8px;
+            display: none;
+        }
+
+        .fetch-status.success {
+            background-color: var(--vscode-terminal-ansiGreen);
+            color: var(--vscode-editor-background);
+            display: block;
+        }
+
+        .fetch-status.error {
+            background-color: var(--vscode-errorForeground);
+            color: var(--vscode-editor-background);
+            display: block;
+        }
+
+        .fetch-status.fetching {
+            background-color: var(--vscode-textLink-foreground);
+            color: var(--vscode-editor-background);
+            display: block;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 8px 16px;
+            border: 1px solid var(--vscode-button-border);
+            background-color: var(--vscode-button-background);
+            color: var(--vscode-button-foreground);
+            cursor: pointer;
+            border-radius: 4px;
+            font-size: var(--vscode-font-size);
+            font-weight: 500;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: var(--vscode-button-hoverBackground);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .primary-button {
+            background-color: var(--vscode-button-background);
+            color: var(--vscode-button-foreground);
+        }
+
+        .secondary-button {
+            background-color: var(--vscode-button-secondaryBackground);
+            color: var(--vscode-button-secondaryForeground);
+        }
+
+        .danger-button {
+            background-color: var(--vscode-errorForeground);
+            color: var(--vscode-editor-background);
+        }
+
+        .example {
+            padding: 12px;
+            background-color: var(--vscode-textCodeBlock-background);
+            border-radius: 4px;
+            font-size: 12px;
+            border: 1px solid var(--vscode-widget-border);
+            margin-top: 8px;
+        }
+
+        .example-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: var(--vscode-textLink-foreground);
+        }
+
+        .example-content {
+            font-family: var(--vscode-editor-font-family);
+            white-space: pre-line;
+            color: var(--vscode-foreground);
+            background-color: var(--vscode-input-background);
+            padding: 8px;
+            border-radius: 3px;
+        }
+
+        .result-buttons {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .result-buttons button {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .status-bar {
+            background-color: var(--vscode-statusBar-background);
+            color: var(--vscode-statusBar-foreground);
+            padding: 4px 20px;
+            font-size: 12px;
+            border-top: 1px solid var(--vscode-widget-border);
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 800px) {
+            .container {
+                grid-template-columns: 1fr;
+                gap: 15px;
+            }
+
+            .url-input-section {
+                flex-direction: column;
+                align-items: stretch;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- 选项卡 -->
+    <div class="tab-container">
+        <button class="tab active" data-tab="manual">📝 手动输入</button>
+        <button class="tab" data-tab="fetch">🔗 链接获取</button>
+    </div>
+
+    <!-- 手动输入选项卡 -->
+    <div class="tab-content active" id="manual-tab">
+        <div class="container">
+            <!-- 输入区域 -->
+            <div class="section">
+                <div class="section-title">📝 测试输入</div>
+                <textarea id="testInput" placeholder="每行输入一个测试数据，例如：&#10;3&#10;1 2 3"></textarea>
+
+                <div class="button-group">
+                    <button id="runBtn" class="primary-button">▶ 运行测试</button>
+                    <button id="clearInputBtn" class="secondary-button">🗑 清空输入</button>
+                </div>
+
+                <div class="example">
+                    <div class="example-title">💡 示例输入:</div>
+                    <div class="example-content">3
+                        1 2 3</div>
+                </div>
+            </div>
+
+            <!-- 结果区域 -->
+            <div class="section">
+                <div class="section-title">📊 运行结果</div>
+                <div class="result-buttons">
+                    <button id="clearResultBtn" class="danger-button">清空结果</button>
+                </div>
+                <textarea id="testResult" readonly placeholder="程序运行结果将在这里显示..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <!-- 链接获取选项卡 -->
+    <div class="tab-content" id="fetch-tab">
+        <div class="container">
+            <!-- URL 输入区域 -->
+            <div class="section">
+                <div class="section-title">🔗 从链接获取样例</div>
+
+                <div class="url-input-container">
+                    <div class="url-input-section">
+                        <textarea id="urlInput"
+                            placeholder="请输入题目链接，例如：&#10;https://codeforces.com/problemset/problem/1/A&#10;或者其他 OJ 题目链接"
+                            rows="2"></textarea>
+                        <button id="fetchBtn" class="primary-button">🔍 获取样例</button>
+                    </div>
+
+                    <div id="fetchStatus" class="fetch-status"></div>
+
+                    <div class="example">
+                        <div class="example-title">🔧 支持的网站:</div>
+                        <div class="example-content">• Luogu</div>
+                    </div>
+                </div>
+
+                <textarea id="fetchedInput" placeholder="从链接获取的样例数据将显示在这里..." readonly></textarea>
+
+                <div class="button-group">
+                    <button id="useFetchedBtn" class="primary-button">📋 使用此样例</button>
+                    <button id="runFetchedBtn" class="primary-button">▶ 直接运行</button>
+                    <button id="clearFetchedBtn" class="secondary-button">🗑 清空</button>
+                </div>
+            </div>
+
+            <!-- 结果区域 -->
+            <div class="section">
+                <div class="section-title">📊 运行结果</div>
+                <div class="result-buttons">
+                    <button id="clearFetchResultBtn" class="danger-button">清空结果</button>
+                </div>
+                <textarea id="fetchResult" readonly placeholder="程序运行结果将在这里显示..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">就绪 - 请选择输入方式</span>
+    </div>
+
+    <script src="{{SCRIPT_URI}}"></script>
+</body>
+
+</html>
