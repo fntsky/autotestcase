@@ -7,7 +7,7 @@ import { CppRunner } from '../utils/cppRunner';
  */
 export class TestCasePanel {
 	public static readonly viewType = 'autotestcase.testCasePanel';
-	
+
 	private static _instances: Map<string, TestCasePanel> = new Map();
 	private _panel: vscode.WebviewPanel;
 	private _extensionUri: vscode.Uri;
@@ -108,26 +108,26 @@ export class TestCasePanel {
 		try {
 			// TODO: 在这里实现具体的样例解析逻辑
 			// 目前只是一个框架，实际的解析需要根据具体网站的格式来实现
-			
+
 			// 示例：模拟获取数据
 			setTimeout(() => {
 				const sampleData = `3
 1 2 3`;
-				
+
 				// 将获取到的样例数据填入输入框
 				this._testInput = sampleData;
 				this._panel.webview.postMessage({
 					type: 'setSampleData',
 					value: sampleData
 				});
-				
+
 				this._panel.webview.postMessage({
 					type: 'updateFetchStatus',
 					status: 'success',
 					message: '样例数据获取成功！'
 				});
 			}, 1000);
-			
+
 		} catch (error) {
 			this._panel.webview.postMessage({
 				type: 'updateFetchStatus',
@@ -207,16 +207,56 @@ export class TestCasePanel {
 						font-size: var(--vscode-font-size);
 						color: var(--vscode-foreground);
 						background-color: var(--vscode-editor-background);
-						padding: 20px;
+						padding: 0;
 						margin: 0;
+						height: 100vh;
+						display: flex;
+						flex-direction: column;
 					}
+					
+					/* 选项卡样式 */
+					.tab-container {
+						display: flex;
+						background-color: var(--vscode-tab-inactiveBackground);
+						border-bottom: 1px solid var(--vscode-widget-border);
+					}
+					.tab {
+						padding: 12px 20px;
+						cursor: pointer;
+						border: none;
+						background-color: var(--vscode-tab-inactiveBackground);
+						color: var(--vscode-tab-inactiveForeground);
+						font-size: var(--vscode-font-size);
+						border-right: 1px solid var(--vscode-widget-border);
+						transition: all 0.2s;
+					}
+					.tab:hover {
+						background-color: var(--vscode-tab-hoverBackground);
+					}
+					.tab.active {
+						background-color: var(--vscode-tab-activeBackground);
+						color: var(--vscode-tab-activeForeground);
+						border-bottom: 2px solid var(--vscode-textLink-foreground);
+					}
+					
+					/* 选项卡内容 */
+					.tab-content {
+						flex: 1;
+						display: none;
+						padding: 20px;
+						overflow-y: auto;
+					}
+					.tab-content.active {
+						display: block;
+					}
+					
 					.container {
 						max-width: 1200px;
 						margin: 0 auto;
 						display: grid;
 						grid-template-columns: 1fr 1fr;
 						gap: 20px;
-						min-height: calc(100vh - 40px);
+						min-height: calc(100vh - 120px);
 					}
 					.section {
 						display: flex;
@@ -262,6 +302,50 @@ export class TestCasePanel {
 						word-wrap: break-word;
 						line-height: 1.5;
 					}
+					
+					/* 链接获取样例区域样式 */
+					.url-input-container {
+						display: flex;
+						flex-direction: column;
+						gap: 12px;
+						padding: 20px;
+						background-color: var(--vscode-inputOption-activeBackground);
+						border-radius: 8px;
+						border: 1px solid var(--vscode-widget-border);
+					}
+					.url-input-section {
+						display: flex;
+						gap: 10px;
+						align-items: flex-end;
+					}
+					#urlInput {
+						flex: 1;
+						min-height: 36px;
+						resize: none;
+					}
+					.fetch-status {
+						padding: 8px 12px;
+						border-radius: 4px;
+						font-size: 13px;
+						margin-top: 8px;
+						display: none;
+					}
+					.fetch-status.success {
+						background-color: var(--vscode-terminal-ansiGreen);
+						color: var(--vscode-editor-background);
+						display: block;
+					}
+					.fetch-status.error {
+						background-color: var(--vscode-errorForeground);
+						color: var(--vscode-editor-background);
+						display: block;
+					}
+					.fetch-status.fetching {
+						background-color: var(--vscode-textLink-foreground);
+						color: var(--vscode-editor-background);
+						display: block;
+					}
+					
 					.button-group {
 						display: flex;
 						gap: 10px;
@@ -328,15 +412,12 @@ export class TestCasePanel {
 						font-size: 12px;
 					}
 					.status-bar {
-						position: fixed;
-						bottom: 0;
-						left: 0;
-						right: 0;
 						background-color: var(--vscode-statusBar-background);
 						color: var(--vscode-statusBar-foreground);
 						padding: 4px 20px;
 						font-size: 12px;
 						border-top: 1px solid var(--vscode-widget-border);
+						flex-shrink: 0;
 					}
 					
 					@media (max-width: 800px) {
@@ -344,59 +425,173 @@ export class TestCasePanel {
 							grid-template-columns: 1fr;
 							gap: 15px;
 						}
+						.url-input-section {
+							flex-direction: column;
+							align-items: stretch;
+						}
 					}
 				</style>
 			</head>
 			<body>
-				<div class="container">
-					<!-- 输入区域 -->
-					<div class="section">
-						<div class="section-title">📝 测试输入</div>
-						<textarea 
-							id="testInput" 
-							placeholder="每行输入一个测试数据，例如：&#10;3&#10;1 2 3"
-						></textarea>
-						
-						<div class="button-group">
-							<button id="runBtn" class="primary-button">▶ 运行测试</button>
-							<button id="clearInputBtn" class="secondary-button">🗑 清空输入</button>
+				<!-- 选项卡 -->
+				<div class="tab-container">
+					<button class="tab active" data-tab="manual">📝 手动输入</button>
+					<button class="tab" data-tab="fetch">🔗 链接获取</button>
+				</div>
+				
+				<!-- 手动输入选项卡 -->
+				<div class="tab-content active" id="manual-tab">
+					<div class="container">
+						<!-- 输入区域 -->
+						<div class="section">
+							<div class="section-title">📝 测试输入</div>
+							<textarea 
+								id="testInput" 
+								placeholder="每行输入一个测试数据，例如：&#10;3&#10;1 2 3"
+							></textarea>
+							
+							<div class="button-group">
+								<button id="runBtn" class="primary-button">▶ 运行测试</button>
+								<button id="clearInputBtn" class="secondary-button">🗑 清空输入</button>
+							</div>
+
+							<div class="example">
+								<div class="example-title">💡 示例输入:</div>
+								<div class="example-content">3
+1 2 3</div>
+							</div>
 						</div>
 
-						<div class="example">
-							<div class="example-title">💡 示例输入:</div>
-							<div class="example-content">3
-1 2 3</div>
+						<!-- 结果区域 -->
+						<div class="section">
+							<div class="section-title">📊 运行结果</div>
+							<div class="result-buttons">
+								<button id="clearResultBtn" class="danger-button">清空结果</button>
+							</div>
+							<textarea 
+								id="testResult" 
+								readonly
+								placeholder="程序运行结果将在这里显示..."
+							></textarea>
 						</div>
 					</div>
-
-					<!-- 结果区域 -->
-					<div class="section">
-						<div class="section-title">📊 运行结果</div>
-						<div class="result-buttons">
-							<button id="clearResultBtn" class="danger-button">清空结果</button>
+				</div>
+				
+				<!-- 链接获取选项卡 -->
+				<div class="tab-content" id="fetch-tab">
+					<div class="container">
+						<!-- URL 输入区域 -->
+						<div class="section">
+							<div class="section-title">🔗 从链接获取样例</div>
+							
+							<div class="url-input-container">
+								<div class="url-input-section">
+									<textarea 
+										id="urlInput" 
+										placeholder="请输入题目链接，例如：&#10;https://codeforces.com/problemset/problem/1/A&#10;或者其他 OJ 题目链接"
+										rows="2"
+									></textarea>
+									<button id="fetchBtn" class="primary-button">🔍 获取样例</button>
+								</div>
+								
+								<div id="fetchStatus" class="fetch-status"></div>
+								
+								<div class="example">
+									<div class="example-title">🔧 支持的网站:</div>
+									<div class="example-content">• Codeforces
+• AtCoder
+• Luogu
+• HDU OJ
+• 其他主流 OJ 平台</div>
+								</div>
+							</div>
+							
+							<textarea 
+								id="fetchedInput" 
+								placeholder="从链接获取的样例数据将显示在这里..."
+								readonly
+							></textarea>
+							
+							<div class="button-group">
+								<button id="useFetchedBtn" class="primary-button">📋 使用此样例</button>
+								<button id="runFetchedBtn" class="primary-button">▶ 直接运行</button>
+								<button id="clearFetchedBtn" class="secondary-button">🗑 清空</button>
+							</div>
 						</div>
-						<textarea 
-							id="testResult" 
-							readonly
-							placeholder="程序运行结果将在这里显示..."
-						></textarea>
+
+						<!-- 结果区域 -->
+						<div class="section">
+							<div class="section-title">📊 运行结果</div>
+							<div class="result-buttons">
+								<button id="clearFetchResultBtn" class="danger-button">清空结果</button>
+							</div>
+							<textarea 
+								id="fetchResult" 
+								readonly
+								placeholder="程序运行结果将在这里显示..."
+							></textarea>
+						</div>
 					</div>
 				</div>
 
 				<div class="status-bar">
-					<span id="statusText">就绪 - 请输入测试用例并运行</span>
+					<span id="statusText">就绪 - 请选择输入方式</span>
 				</div>
 
 				<script>
 					const vscode = acquireVsCodeApi();
+					
+					// 页面元素
+					const tabs = document.querySelectorAll('.tab');
+					const tabContents = document.querySelectorAll('.tab-content');
+					
+					// 手动输入选项卡元素
 					const testInput = document.getElementById('testInput');
 					const testResult = document.getElementById('testResult');
 					const runBtn = document.getElementById('runBtn');
 					const clearInputBtn = document.getElementById('clearInputBtn');
 					const clearResultBtn = document.getElementById('clearResultBtn');
+					
+					// 链接获取选项卡元素
+					const urlInput = document.getElementById('urlInput');
+					const fetchBtn = document.getElementById('fetchBtn');
+					const fetchStatus = document.getElementById('fetchStatus');
+					const fetchedInput = document.getElementById('fetchedInput');
+					const useFetchedBtn = document.getElementById('useFetchedBtn');
+					const runFetchedBtn = document.getElementById('runFetchedBtn');
+					const clearFetchedBtn = document.getElementById('clearFetchedBtn');
+					const fetchResult = document.getElementById('fetchResult');
+					const clearFetchResultBtn = document.getElementById('clearFetchResultBtn');
+					
 					const statusText = document.getElementById('statusText');
 
-					// 保存输入状态
+					// 选项卡切换
+					tabs.forEach(tab => {
+						tab.addEventListener('click', () => {
+							const targetTab = tab.getAttribute('data-tab');
+							
+							// 更新选项卡样式
+							tabs.forEach(t => t.classList.remove('active'));
+							tab.classList.add('active');
+							
+							// 更新内容显示
+							tabContents.forEach(content => {
+								content.classList.remove('active');
+								if (content.id === targetTab + '-tab') {
+									content.classList.add('active');
+								}
+							});
+							
+							// 更新状态栏
+							if (targetTab === 'manual') {
+								statusText.textContent = '手动输入模式 - 请输入测试用例并运行';
+							} else {
+								statusText.textContent = '链接获取模式 - 请输入题目链接获取样例';
+							}
+						});
+					});
+
+					// 手动输入相关事件
 					testInput.addEventListener('input', () => {
 						vscode.postMessage({
 							type: 'updateInput',
@@ -406,7 +601,6 @@ export class TestCasePanel {
 						updateStatus();
 					});
 
-					// 运行按钮点击事件
 					runBtn.addEventListener('click', () => {
 						const inputValue = testInput.value.trim();
 						if (!inputValue) {
@@ -425,7 +619,6 @@ export class TestCasePanel {
 						});
 					});
 
-					// 清空输入按钮
 					clearInputBtn.addEventListener('click', () => {
 						testInput.value = '';
 						vscode.postMessage({
@@ -435,13 +628,71 @@ export class TestCasePanel {
 						updateStatus();
 					});
 
-					// 清空结果按钮
 					clearResultBtn.addEventListener('click', () => {
 						testResult.value = '';
 						vscode.postMessage({
 							type: 'clearResult'
 						});
 						saveState();
+						statusText.textContent = '结果已清空';
+					});
+
+					// 链接获取相关事件
+					fetchBtn.addEventListener('click', () => {
+						const url = urlInput.value.trim();
+						if (!url) {
+							updateFetchStatus('error', '请输入有效的链接');
+							return;
+						}
+						
+						fetchBtn.disabled = true;
+						fetchBtn.textContent = '⏳ 获取中...';
+						
+						vscode.postMessage({
+							type: 'fetchSample',
+							url: url
+						});
+					});
+
+					useFetchedBtn.addEventListener('click', () => {
+						if (fetchedInput.value.trim()) {
+							testInput.value = fetchedInput.value;
+							vscode.postMessage({
+								type: 'updateInput',
+								value: testInput.value
+							});
+							
+							// 切换到手动输入选项卡
+							document.querySelector('.tab[data-tab="manual"]').click();
+							statusText.textContent = '样例已复制到手动输入区域';
+						}
+					});
+
+					runFetchedBtn.addEventListener('click', () => {
+						const inputValue = fetchedInput.value.trim();
+						if (!inputValue) {
+							fetchResult.value = '错误: 没有可运行的样例数据';
+							statusText.textContent = '错误: 没有可运行的样例数据';
+							return;
+						}
+						
+						runFetchedBtn.disabled = true;
+						runFetchedBtn.textContent = '⏳ 运行中...';
+						statusText.textContent = '正在编译和运行...';
+						
+						vscode.postMessage({
+							type: 'runTest',
+							value: inputValue
+						});
+					});
+
+					clearFetchedBtn.addEventListener('click', () => {
+						fetchedInput.value = '';
+						updateFetchStatus('', '');
+					});
+
+					clearFetchResultBtn.addEventListener('click', () => {
+						fetchResult.value = '';
 						statusText.textContent = '结果已清空';
 					});
 
@@ -454,11 +705,22 @@ export class TestCasePanel {
 								break;
 							case 'clearResult':
 								testResult.value = '';
+								fetchResult.value = '';
 								break;
 							case 'updateResult':
-								testResult.value = message.value;
+								// 更新当前活动选项卡的结果
+								const activeTab = document.querySelector('.tab.active').getAttribute('data-tab');
+								if (activeTab === 'manual') {
+									testResult.value = message.value;
+								} else {
+									fetchResult.value = message.value;
+								}
+								
+								// 重置运行按钮
 								runBtn.disabled = false;
 								runBtn.textContent = '▶ 运行测试';
+								runFetchedBtn.disabled = false;
+								runFetchedBtn.textContent = '▶ 直接运行';
 								
 								if (message.value.startsWith('错误:')) {
 									statusText.textContent = '运行失败';
@@ -468,12 +730,28 @@ export class TestCasePanel {
 									statusText.textContent = '运行完成';
 								}
 								
-								// 滚动到结果区域底部
-								testResult.scrollTop = testResult.scrollHeight;
 								saveState();
+								break;
+							case 'setSampleData':
+								fetchedInput.value = message.value;
+								statusText.textContent = '样例数据获取成功';
+								break;
+							case 'updateFetchStatus':
+								updateFetchStatus(message.status, message.message);
+								fetchBtn.disabled = false;
+								fetchBtn.textContent = '🔍 获取样例';
 								break;
 						}
 					});
+
+					// 辅助函数
+					function updateFetchStatus(status, message) {
+						fetchStatus.className = 'fetch-status ' + status;
+						fetchStatus.textContent = message;
+						if (status === '') {
+							fetchStatus.style.display = 'none';
+						}
+					}
 
 					// 支持 Ctrl+Enter 快捷键运行
 					testInput.addEventListener('keydown', (e) => {
@@ -482,34 +760,42 @@ export class TestCasePanel {
 						}
 					});
 
+					fetchedInput.addEventListener('keydown', (e) => {
+						if (e.ctrlKey && e.key === 'Enter') {
+							runFetchedBtn.click();
+						}
+					});
+
 					// 状态管理
 					function saveState() {
 						vscode.setState({
 							input: testInput.value,
-							result: testResult.value
+							result: testResult.value,
+							fetchedInput: fetchedInput.value,
+							fetchResult: fetchResult.value
 						});
 					}
 
 					function updateStatus() {
-						const lines = testInput.value.split('\\n').filter(line => line.trim());
-						if (lines.length === 0) {
-							statusText.textContent = '就绪 - 请输入测试用例';
+						const inputLength = testInput.value.length;
+						if (inputLength === 0) {
+							statusText.textContent = '请输入测试用例';
 						} else {
-							statusText.textContent = \`已输入 \${lines.length} 行测试数据\`;
+							statusText.textContent = \`已输入 \${inputLength} 个字符 - 按 Ctrl+Enter 运行\`;
 						}
 					}
 
-					// 恢复之前的状态
-					const state = vscode.getState();
-					if (state) {
-						if (state.input) {
-							testInput.value = state.input;
-							updateStatus();
-						}
-						if (state.result) testResult.value = state.result;
+					// 恢复状态
+					const previousState = vscode.getState();
+					if (previousState) {
+						testInput.value = previousState.input || '';
+						testResult.value = previousState.result || '';
+						fetchedInput.value = previousState.fetchedInput || '';
+						fetchResult.value = previousState.fetchResult || '';
+						updateStatus();
 					}
 
-					// 初始状态更新
+					// 初始化状态
 					updateStatus();
 				</script>
 			</body>
@@ -526,7 +812,7 @@ export class TestCasePanel {
 	/**
 	 * 手动触发测试运行
 	 */
-	public runTest() {
+	public runTest(): void {
 		if (this._testInput.trim()) {
 			this._runCppWithInput(this._testInput);
 		}
@@ -538,6 +824,7 @@ export class TestCasePanel {
 	public dispose() {
 		const key = this._currentFilePath || 'default';
 		TestCasePanel._instances.delete(key);
+
 		this._panel.dispose();
 	}
 }
