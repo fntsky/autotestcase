@@ -19,45 +19,43 @@
       },
       {
         "command": "autotestcase.runCppWithInput",
-        "title": "test case"
+        "title": "运行 C++ 测试用例",
+        "icon": "$(play)"
       },
       {
         "command": "autotestcase.openTestCasePanel",
         "title": "打开测试用例面板",
-        "icon": "$(play)"
+        "icon": "$(notebook)"
       }
     ],
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "autotestcase-explorer",
-          "title": "Auto Test Case",
-          "icon": "$(beaker)"
-        }
-      ]
-    },
-    "views": {
-      "autotestcase-explorer": [
-        {
-          "id": "autotestcase.testCaseView",
-          "name": "测试用例输入",
-          "type": "webview"
-        }
-      ]
-    },
     "menus": {
-      "view/title": [
-        {
-          "command": "autotestcase.openTestCasePanel",
-          "when": "view == autotestcase.testCaseView",
-          "group": "navigation"
-        }
-      ],
       "editor/context": [
         {
           "command": "autotestcase.runCppWithInput",
           "when": "resourceExtname == .cpp",
           "group": "navigation"
+        },
+        {
+          "command": "autotestcase.openTestCasePanel",
+          "when": "resourceExtname == .cpp",
+          "group": "navigation@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "autotestcase.openTestCasePanel",
+          "when": "resourceExtname == .cpp",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "autotestcase.openTestCasePanel",
+          "when": "resourceExtname == .cpp"
+        },
+        {
+          "command": "autotestcase.runCppWithInput",
+          "when": "resourceExtname == .cpp"
         }
       ]
     }
@@ -71,14 +69,17 @@
     "test": "vscode-test"
   },
   "devDependencies": {
-    "@types/vscode": "^1.102.0",
     "@types/mocha": "^10.0.10",
     "@types/node": "20.x",
+    "@types/vscode": "^1.102.0",
     "@typescript-eslint/eslint-plugin": "^8.31.1",
     "@typescript-eslint/parser": "^8.31.1",
-    "eslint": "^9.25.1",
-    "typescript": "^5.8.3",
     "@vscode/test-cli": "^0.0.11",
-    "@vscode/test-electron": "^2.5.2"
+    "@vscode/test-electron": "^2.5.2",
+    "eslint": "^9.25.1",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "vsce": "^2.15.0"
   }
 }

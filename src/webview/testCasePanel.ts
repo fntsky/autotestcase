@@ -2,66 +2,150 @@ import * as vscode from 'vscode';
 import { CppRunner } from '../utils/cppRunner';
 
 /**
- * 测试用例面板提供程序
- * 负责管理 WebView 侧边栏界面和用户交互
+ * 测试用例 WebView 面板
+ * 提供独立的测试用例输入和结果显示窗口
  */
-export class TestCaseViewProvider implements vscode.WebviewViewProvider {
-	public static readonly viewType = 'autotestcase.testCaseView';
+export class TestCasePanel {
+	public static readonly viewType = 'autotestcase.testCasePanel';
 	
-	private _view?: vscode.WebviewView;
+	private static _instances: Map<string, TestCasePanel> = new Map();
+	private _panel: vscode.WebviewPanel;
+	private _extensionUri: vscode.Uri;
 	private _testInput: string = '';
 	private _testResult: string = '';
 	private _cppRunner: CppRunner;
-
-	constructor(private readonly _extensionUri: vscode.Uri) {
-		this._cppRunner = new CppRunner();
-	}
+	private _currentFilePath?: string;
 
 	/**
-	 * 解析 WebView 视图
+	 * 创建或显示测试用例面板
 	 */
-	public resolveWebviewView(
-		webviewView: vscode.WebviewView,
-		context: vscode.WebviewViewResolveContext,
-		_token: vscode.CancellationToken,
-	) {
-		this._view = webviewView;
+	public static createOrShow(extensionUri: vscode.Uri, filePath?: string): TestCasePanel {
+		const column = vscode.window.activeTextEditor
+			? vscode.ViewColumn.Beside
+			: vscode.ViewColumn.One;
 
-		webviewView.webview.options = {
-			enableScripts: true,
-			localResourceRoots: [this._extensionUri]
-		};
+		// 如果已经有面板存在，就显示它
+		const key = filePath || 'default';
+		if (TestCasePanel._instances.has(key)) {
+			const existingPanel = TestCasePanel._instances.get(key)!;
+			existingPanel._panel.reveal(column);
+			return existingPanel;
+		}
 
-		webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
+		// 否则创建新面板
+		const panel = vscode.window.createWebviewPanel(
+			TestCasePanel.viewType,
+			'C++ 测试用例',
+			column,
+			{
+				enableScripts: true,
+				localResourceRoots: [extensionUri],
+				retainContextWhenHidden: true
+			}
+		);
+
+		return new TestCasePanel(panel, extensionUri, filePath);
+	}
+
+	private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, filePath?: string) {
+		this._panel = panel;
+		this._extensionUri = extensionUri;
+		this._currentFilePath = filePath;
+		this._cppRunner = new CppRunner();
+
+		// 设置初始 HTML 内容
+		this._update();
+
+		// 监听面板销毁事件
+		this._panel.onDidDispose(() => this.dispose(), null);
 
 		// 处理来自 webview 的消息
-		webviewView.webview.onDidReceiveMessage(async (data) => {
-			switch (data.type) {
-				case 'updateInput':
-					this._testInput = data.value;
-					break;
-				case 'runTest':
-					await this._runCppWithInput(data.value);
-					break;
-				case 'clearInput':
-					this._testInput = '';
-					webviewView.webview.postMessage({ type: 'clearInput' });
-					break;
-				case 'clearResult':
-					this._testResult = '';
-					webviewView.webview.postMessage({ type: 'clearResult' });
-					break;
+		this._panel.webview.onDidReceiveMessage(
+			async (message) => {
+				switch (message.type) {
+					case 'updateInput':
+						this._testInput = message.value;
+						break;
+					case 'runTest':
+						await this._runCppWithInput(message.value);
+						break;
+					case 'clearInput':
+						this._testInput = '';
+						this._panel.webview.postMessage({ type: 'clearInput' });
+						break;
+					case 'clearResult':
+						this._testResult = '';
+						this._panel.webview.postMessage({ type: 'clearResult' });
+						break;
+					case 'fetchSample':
+						await this._fetchSampleFromUrl(message.url);
+						break;
+				}
 			}
-		});
+		);
+
+		// 保存实例
+		const key = filePath || 'default';
+		TestCasePanel._instances.set(key, this);
 	}
 
 	/**
-	 * 运行 C++ 程序并显示结果
+	 * 从 URL 获取样例数据
+	 */
+	private async _fetchSampleFromUrl(url: string) {
+		if (!url.trim()) {
+			this._updateResult('错误: 请输入有效的链接');
+			return;
+		}
+
+		// 显示获取状态
+		this._panel.webview.postMessage({
+			type: 'updateFetchStatus',
+			status: 'fetching',
+			message: '正在获取样例数据...'
+		});
+
+		try {
+			// TODO: 在这里实现具体的样例解析逻辑
+			// 目前只是一个框架，实际的解析需要根据具体网站的格式来实现
+			
+			// 示例：模拟获取数据
+			setTimeout(() => {
+				const sampleData = `3
+1 2 3`;
+				
+				// 将获取到的样例数据填入输入框
+				this._testInput = sampleData;
+				this._panel.webview.postMessage({
+					type: 'setSampleData',
+					value: sampleData
+				});
+				
+				this._panel.webview.postMessage({
+					type: 'updateFetchStatus',
+					status: 'success',
+					message: '样例数据获取成功！'
+				});
+			}, 1000);
+			
+		} catch (error) {
+			this._panel.webview.postMessage({
+				type: 'updateFetchStatus',
+				status: 'error',
+				message: `获取失败: ${error}`
+			});
+		}
+	}
+
+	/**
+	 * 运行 C++ 程序
 	 */
 	private async _runCppWithInput(testInput: string) {
+		// 获取当前活动编辑器或使用指定文件
 		const activeEditor = vscode.window.activeTextEditor;
+		const filePath = this._currentFilePath || activeEditor?.document.fileName;
 
-		if (!activeEditor || !activeEditor.document.fileName.endsWith('.cpp')) {
+		if (!filePath || !filePath.endsWith('.cpp')) {
 			vscode.window.showErrorMessage('请先打开一个C++文件');
 			this._updateResult('错误: 请先打开一个C++文件');
 			return;
@@ -73,14 +157,16 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 			return;
 		}
 
-		// 保存文件
-		await activeEditor.document.save();
+		// 如果是活动编辑器的文件，先保存
+		if (activeEditor && activeEditor.document.fileName === filePath) {
+			await activeEditor.document.save();
+		}
 
 		// 显示正在运行状态
 		this._updateResult('正在编译和运行...\n');
 
 		try {
-			const result = await this._cppRunner.runCppFile(activeEditor.document.fileName, testInput);
+			const result = await this._cppRunner.runCppFile(filePath, testInput);
 			this._updateResult(result);
 		} catch (error) {
 			this._updateResult(`执行错误: ${error}`);
@@ -92,95 +178,105 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 	 */
 	private _updateResult(result: string) {
 		this._testResult = result;
-		if (this._view) {
-			this._view.webview.postMessage({
-				type: 'updateResult',
-				value: result
-			});
-		}
+		this._panel.webview.postMessage({
+			type: 'updateResult',
+			value: result
+		});
+	}
+
+	/**
+	 * 更新 WebView 内容
+	 */
+	private _update() {
+		this._panel.webview.html = this._getHtmlForWebview();
 	}
 
 	/**
 	 * 生成 WebView 的 HTML 内容
 	 */
-	private _getHtmlForWebview(webview: vscode.Webview) {
+	private _getHtmlForWebview() {
 		return `<!DOCTYPE html>
 			<html lang="en">
 			<head>
 				<meta charset="UTF-8">
 				<meta name="viewport" content="width=device-width, initial-scale=1.0">
-				<title>测试用例输入</title>
+				<title>C++ 测试用例</title>
 				<style>
 					body {
 						font-family: var(--vscode-font-family);
 						font-size: var(--vscode-font-size);
 						color: var(--vscode-foreground);
 						background-color: var(--vscode-editor-background);
-						padding: 10px;
+						padding: 20px;
 						margin: 0;
 					}
 					.container {
-						display: flex;
-						flex-direction: column;
-						gap: 15px;
-						height: 100vh;
+						max-width: 1200px;
+						margin: 0 auto;
+						display: grid;
+						grid-template-columns: 1fr 1fr;
+						gap: 20px;
+						min-height: calc(100vh - 40px);
 					}
 					.section {
 						display: flex;
 						flex-direction: column;
-						gap: 8px;
+						gap: 12px;
 					}
 					.section-title {
 						font-weight: bold;
 						color: var(--vscode-foreground);
-						font-size: 14px;
-						padding: 4px 0;
-						border-bottom: 1px solid var(--vscode-widget-border);
+						font-size: 16px;
+						padding: 8px 0;
+						border-bottom: 2px solid var(--vscode-textLink-foreground);
+						margin-bottom: 8px;
 					}
 					textarea {
 						width: 100%;
-						padding: 8px;
+						padding: 12px;
 						border: 1px solid var(--vscode-input-border);
 						background-color: var(--vscode-input-background);
 						color: var(--vscode-input-foreground);
 						font-family: var(--vscode-editor-font-family);
 						font-size: var(--vscode-editor-font-size);
 						resize: vertical;
-						border-radius: 3px;
+						border-radius: 4px;
 						box-sizing: border-box;
+						line-height: 1.4;
 					}
 					textarea:focus {
-						outline: 1px solid var(--vscode-focusBorder);
+						outline: 2px solid var(--vscode-focusBorder);
 						border-color: var(--vscode-focusBorder);
 					}
 					#testInput {
-						min-height: 120px;
+						min-height: 200px;
 					}
 					#testResult {
-						min-height: 200px;
+						min-height: 300px;
 						font-family: var(--vscode-editor-font-family);
 						background-color: var(--vscode-textCodeBlock-background);
 						border: 1px solid var(--vscode-widget-border);
 						color: var(--vscode-foreground);
-						font-size: 12px;
+						font-size: 13px;
 						white-space: pre-wrap;
 						word-wrap: break-word;
+						line-height: 1.5;
 					}
 					.button-group {
 						display: flex;
-						gap: 8px;
+						gap: 10px;
 						flex-wrap: wrap;
 					}
 					button {
-						padding: 6px 12px;
+						padding: 8px 16px;
 						border: 1px solid var(--vscode-button-border);
 						background-color: var(--vscode-button-background);
 						color: var(--vscode-button-foreground);
 						cursor: pointer;
-						border-radius: 3px;
+						border-radius: 4px;
 						font-size: var(--vscode-font-size);
-						flex: 1;
-						min-width: 80px;
+						font-weight: 500;
+						transition: background-color 0.2s;
 					}
 					button:hover {
 						background-color: var(--vscode-button-hoverBackground);
@@ -202,38 +298,52 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 						color: var(--vscode-editor-background);
 					}
 					.example {
-						padding: 8px;
+						padding: 12px;
 						background-color: var(--vscode-textCodeBlock-background);
-						border-radius: 3px;
-						font-size: 11px;
+						border-radius: 4px;
+						font-size: 12px;
 						border: 1px solid var(--vscode-widget-border);
+						margin-top: 8px;
 					}
 					.example-title {
 						font-weight: bold;
-						margin-bottom: 5px;
+						margin-bottom: 8px;
 						color: var(--vscode-textLink-foreground);
 					}
 					.example-content {
 						font-family: var(--vscode-editor-font-family);
 						white-space: pre-line;
 						color: var(--vscode-foreground);
-					}
-					.result-section {
-						flex: 1;
-						display: flex;
-						flex-direction: column;
-						min-height: 0;
+						background-color: var(--vscode-input-background);
+						padding: 8px;
+						border-radius: 3px;
 					}
 					.result-buttons {
 						display: flex;
-						gap: 5px;
-						margin-bottom: 8px;
+						gap: 8px;
+						margin-bottom: 12px;
 					}
 					.result-buttons button {
-						padding: 4px 8px;
-						font-size: 11px;
-						flex: none;
-						min-width: 60px;
+						padding: 6px 12px;
+						font-size: 12px;
+					}
+					.status-bar {
+						position: fixed;
+						bottom: 0;
+						left: 0;
+						right: 0;
+						background-color: var(--vscode-statusBar-background);
+						color: var(--vscode-statusBar-foreground);
+						padding: 4px 20px;
+						font-size: 12px;
+						border-top: 1px solid var(--vscode-widget-border);
+					}
+					
+					@media (max-width: 800px) {
+						.container {
+							grid-template-columns: 1fr;
+							gap: 15px;
+						}
 					}
 				</style>
 			</head>
@@ -248,19 +358,19 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 						></textarea>
 						
 						<div class="button-group">
-							<button id="runBtn" class="primary-button">▶ 运行</button>
+							<button id="runBtn" class="primary-button">▶ 运行测试</button>
 							<button id="clearInputBtn" class="secondary-button">🗑 清空输入</button>
 						</div>
 
 						<div class="example">
-							<div class="example-title">💡 示例:</div>
+							<div class="example-title">💡 示例输入:</div>
 							<div class="example-content">3
 1 2 3</div>
 						</div>
 					</div>
 
 					<!-- 结果区域 -->
-					<div class="result-section">
+					<div class="section">
 						<div class="section-title">📊 运行结果</div>
 						<div class="result-buttons">
 							<button id="clearResultBtn" class="danger-button">清空结果</button>
@@ -268,9 +378,13 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 						<textarea 
 							id="testResult" 
 							readonly
-							placeholder="运行结果将在这里显示..."
+							placeholder="程序运行结果将在这里显示..."
 						></textarea>
 					</div>
+				</div>
+
+				<div class="status-bar">
+					<span id="statusText">就绪 - 请输入测试用例并运行</span>
 				</div>
 
 				<script>
@@ -280,6 +394,7 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 					const runBtn = document.getElementById('runBtn');
 					const clearInputBtn = document.getElementById('clearInputBtn');
 					const clearResultBtn = document.getElementById('clearResultBtn');
+					const statusText = document.getElementById('statusText');
 
 					// 保存输入状态
 					testInput.addEventListener('input', () => {
@@ -288,6 +403,7 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 							value: testInput.value
 						});
 						saveState();
+						updateStatus();
 					});
 
 					// 运行按钮点击事件
@@ -295,11 +411,13 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 						const inputValue = testInput.value.trim();
 						if (!inputValue) {
 							testResult.value = '错误: 请先输入测试用例';
+							statusText.textContent = '错误: 请先输入测试用例';
 							return;
 						}
 						
 						runBtn.disabled = true;
 						runBtn.textContent = '⏳ 运行中...';
+						statusText.textContent = '正在编译和运行...';
 						
 						vscode.postMessage({
 							type: 'runTest',
@@ -314,6 +432,7 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 							type: 'clearInput'
 						});
 						saveState();
+						updateStatus();
 					});
 
 					// 清空结果按钮
@@ -323,6 +442,7 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 							type: 'clearResult'
 						});
 						saveState();
+						statusText.textContent = '结果已清空';
 					});
 
 					// 监听来自扩展的消息
@@ -338,7 +458,16 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 							case 'updateResult':
 								testResult.value = message.value;
 								runBtn.disabled = false;
-								runBtn.textContent = '▶ 运行';
+								runBtn.textContent = '▶ 运行测试';
+								
+								if (message.value.startsWith('错误:')) {
+									statusText.textContent = '运行失败';
+								} else if (message.value.includes('编译错误:')) {
+									statusText.textContent = '编译失败';
+								} else {
+									statusText.textContent = '运行完成';
+								}
+								
 								// 滚动到结果区域底部
 								testResult.scrollTop = testResult.scrollHeight;
 								saveState();
@@ -361,12 +490,27 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 						});
 					}
 
+					function updateStatus() {
+						const lines = testInput.value.split('\\n').filter(line => line.trim());
+						if (lines.length === 0) {
+							statusText.textContent = '就绪 - 请输入测试用例';
+						} else {
+							statusText.textContent = \`已输入 \${lines.length} 行测试数据\`;
+						}
+					}
+
 					// 恢复之前的状态
 					const state = vscode.getState();
 					if (state) {
-						if (state.input) testInput.value = state.input;
+						if (state.input) {
+							testInput.value = state.input;
+							updateStatus();
+						}
 						if (state.result) testResult.value = state.result;
 					}
+
+					// 初始状态更新
+					updateStatus();
 				</script>
 			</body>
 			</html>`;
@@ -380,18 +524,20 @@ export class TestCaseViewProvider implements vscode.WebviewViewProvider {
 	}
 
 	/**
-	 * 获取当前测试结果
-	 */
-	public getTestResult(): string {
-		return this._testResult;
-	}
-
-	/**
 	 * 手动触发测试运行
 	 */
 	public runTest() {
-		if (this._view && this._testInput.trim()) {
+		if (this._testInput.trim()) {
 			this._runCppWithInput(this._testInput);
 		}
+	}
+
+	/**
+	 * 销毁面板
+	 */
+	public dispose() {
+		const key = this._currentFilePath || 'default';
+		TestCasePanel._instances.delete(key);
+		this._panel.dispose();
 	}
 }
