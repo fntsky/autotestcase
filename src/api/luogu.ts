@@ -11,18 +11,28 @@ export class LuoguParser extends OJParser {
         /^https?:\/\/www\.luogu\.org\/problem\/[A-Z]+\d+$/
     ];
 
+
     /**
      * 解析洛谷题目页面
      */
     async parse(url: string): Promise<ParseResult> {
         try {
             const html = await this.fetchPage(url);
-            const problemInfo = this.extractProblemInfo(html, url);
+            const jsonData = this.extractJsonData(html);
+            if (!jsonData) {
+                return {
+                    success: false,
+                    error: '无法从页面中提取JSON数据'
+                };
+            }
+
+            const problemInfo = this.extractProblemInfo(jsonData, url);
             return {
                 success: true,
                 data: problemInfo
             };
         } catch (error) {
+            //console.error('解析洛谷题目失败:', error);
             return {
                 success: false,
                 error: `解析洛谷题目失败: ${error}`
@@ -30,24 +40,48 @@ export class LuoguParser extends OJParser {
         }
     }
 
+
+    /*
+    *获取json数据
+    */
+    private extractJsonData(html: string): any {
+        const jsonPattern = /<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/i;
+        const match = html.match(jsonPattern);
+        if (match && match[1]) {
+            try {
+                // unicode解码
+                const jsonString = match[1]
+                    .replace(/\\u([\dA-Fa-f]{4})/g, (_, grp) => String.fromCharCode(parseInt(grp, 16)))
+                    .replace(/&quot;/g, '"')
+                    .replace(/&amp;/g, '&')
+                    .replace(/&lt;/g, '<')
+                    .replace(/&gt;/g, '>');
+                console.log(jsonString);
+                return JSON.parse(jsonString);
+            } catch (error) {
+                console.error('JSON解析失败:', error);
+            }
+        }
+        return null;
+    }
     /**
      * 提取题目信息
      */
-    private extractProblemInfo(html: string, url: string): ProblemInfo {
-        const title = this.extractTitle(html);
-        const testCases = this.extractTestCases(html);
-        const timeLimit = this.extractTimeLimit(html);
-        const memoryLimit = this.extractMemoryLimit(html);
-        const difficulty = this.extractDifficulty(html);
-        const tags = this.extractTags(html);
-
+    private extractProblemInfo(jsonData: any, url: string): ProblemInfo {
+        const title = this.extractTitle(jsonData);
+        // const testCases = this.extractTestCases(jsonData);
+        // const timeLimit = this.extractTimeLimit(jsonData);
+        // const memoryLimit = this.extractMemoryLimit(jsonData);
+        // const difficulty = this.extractDifficulty(jsonData);
+        // const tags = this.extractTags(jsonData);
+        const testCases = this.extractTestCases(jsonData);
         return {
             title,
             url,
-            timeLimit,
-            memoryLimit,
-            difficulty,
-            tags,
+            // timeLimit,
+            // memoryLimit,
+            // difficulty,
+            // tags,
             testCases
         };
     }
@@ -55,55 +89,32 @@ export class LuoguParser extends OJParser {
     /**
      * 提取题目标题
      */
-    private extractTitle(html: string): string {
+    private extractTitle(jsonData: any): string {
         // 尝试多种可能的标题提取方式
-        const titlePatterns = [
-            /<h1[^>]*>([^<]+)<\/h1>/,
-            /<title>([^<]+)<\/title>/,
-            /class="title"[^>]*>([^<]+)</
-        ];
-
-        for (const pattern of titlePatterns) {
-            const match = html.match(pattern);
-            if (match) {
-                return this.cleanText(match[1]);
-            }
-        }
-
-        return '未知题目';
+        const title: string = jsonData.data?.problem?.title || '未知题目';
+        console.log(jsonData.data.problem);
+        return title.trim();
     }
 
     /**
      * 提取测试用例
      */
-    protected extractTestCases(html: string): TestCase[] {
+    protected extractTestCases(jsonData: any): TestCase[] {
         const testCases: TestCase[] = [];
 
         // 洛谷的样例通常在特定的div或pre标签中
-        const samplePatterns = [
-            // 简化匹配模式
-            /输入[\s\S]*?<pre[^>]*class="lfe-code"[^>]*>([\s\S]*?)<\/pre>[\s\S]*?输出[\s\S]*?<pre[^>]*class="lfe-code"[^>]*>([\s\S]*?)<\/pre>/gi
-        ];
-
-        for (const pattern of samplePatterns) {
-            let match;
-            while ((match = pattern.exec(html)) !== null) {
-                const input = this.cleanSampleText(match[1]);
-                const output = this.cleanSampleText(match[2]);
-                console.log(input);
-                if (input && output) {
-                    testCases.push({
-                        input,
-                        output,
-                        description: `样例 ${testCases.length + 1}`
-                    });
-                }
+        //return testCases;
+        const sampleData = jsonData.data?.problem?.samples;
+        if (sampleData && Array.isArray(sampleData)) {
+            for (const sample of sampleData) {
+                const input = this.cleanSampleText(sample[0] || '');
+                const output = this.cleanSampleText(sample[1] || '');
+                testCases.push({ input, output });
             }
         }
-
         // 如果没有找到标准样例，尝试其他方法
         if (testCases.length === 0) {
-            testCases.push(...this.extractFallbackSamples(html));
+            testCases.push(...this.extractFallbackSamples('html'));
         }
 
         return testCases;
