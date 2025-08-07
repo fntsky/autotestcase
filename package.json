@@ -26,8 +26,39 @@
         "command": "autotestcase.openTestCasePanel",
         "title": "打开测试用例面板",
         "icon": "$(notebook)"
+      },
+      {
+        "command": "autotestcase.openTestCaseSidebar",
+        "title": "打开测试用例侧边栏",
+        "icon": "$(layout-sidebar-right)"
+      },
+      {
+        "command": "autotestcase.showTestCaseView",
+        "title": "显示测试用例辅助栏",
+        "icon": "$(terminal)"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "autotestcase-auxiliary",
+          "title": "测试用例",
+          "icon": "$(play-circle)",
+          "when": "config.workbench.sideBar.location == 'right'"
+        }
+      ]
+    },
+    "views": {
+      "autotestcase-auxiliary": [
+        {
+          "type": "webview",
+          "id": "autotestcase.testCaseView",
+          "name": "C++ 测试用例",
+          "icon": "$(terminal)",
+          "contextualTitle": "AutoTestCase"
+        }
+      ]
+    },
     "menus": {
       "editor/context": [
         {
@@ -39,6 +70,16 @@
           "command": "autotestcase.openTestCasePanel",
           "when": "resourceExtname == .cpp",
           "group": "navigation@1"
+        },
+        {
+          "command": "autotestcase.openTestCaseSidebar",
+          "when": "resourceExtname == .cpp",
+          "group": "navigation@2"
+        },
+        {
+          "command": "autotestcase.showTestCaseView",
+          "when": "resourceExtname == .cpp",
+          "group": "navigation@3"
         }
       ],
       "editor/title": [

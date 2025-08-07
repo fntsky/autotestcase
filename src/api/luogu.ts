@@ -49,21 +49,49 @@ export class LuoguParser extends OJParser {
         const match = html.match(jsonPattern);
         if (match && match[1]) {
             try {
-                // unicode解码
-                const jsonString = match[1]
-                    .replace(/\\u([\dA-Fa-f]{4})/g, (_, grp) => String.fromCharCode(parseInt(grp, 16)))
-                    .replace(/&quot;/g, '"')
-                    .replace(/&amp;/g, '&')
-                    .replace(/&lt;/g, '<')
-                    .replace(/&gt;/g, '>');
-                console.log(jsonString);
-                return JSON.parse(jsonString);
+                // 获取原始JSON字符串
+                let jsonString = match[1];
+                let jsonData = JSON.parse(jsonString);
+
+                // 对jsonData中的所有字符串进行unicode解码
+                jsonData = this.decodeUnicodeInObject(jsonData);
+
+                // 直接解析JSON
+                return jsonData;
             } catch (error) {
                 console.error('JSON解析失败:', error);
+                console.error('原始数据片段:', match[1].substring(0, 500));
             }
         }
         return null;
     }
+
+    /**
+     * 递归解码对象中所有字符串的Unicode转义序列
+     */
+    private decodeUnicodeInObject(obj: any): any {
+        if (typeof obj === 'string') {
+            // 解码Unicode转义序列
+            return obj.replace(/\\u([\dA-Fa-f]{4})/g, (_, grp) => {
+                return String.fromCharCode(parseInt(grp, 16));
+            });
+        } else if (Array.isArray(obj)) {
+            // 如果是数组，递归处理每个元素
+            return obj.map(item => this.decodeUnicodeInObject(item));
+        } else if (obj !== null && typeof obj === 'object') {
+            // 如果是对象，递归处理每个属性
+            const decoded: any = {};
+            for (const key in obj) {
+                if (obj.hasOwnProperty(key)) {
+                    decoded[key] = this.decodeUnicodeInObject(obj[key]);
+                }
+            }
+            return decoded;
+        }
+        // 其他类型（number, boolean, null等）直接返回
+        return obj;
+    }
+
     /**
      * 提取题目信息
      */

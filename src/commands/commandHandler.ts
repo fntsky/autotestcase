@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { TestCasePanel } from '../webview/testCasePanel';
+import { TestCaseSidebarProvider } from '../webview/testCaseSidebarProvider';
 
 /**
  * 命令处理器
@@ -7,7 +8,10 @@ import { TestCasePanel } from '../webview/testCasePanel';
  */
 export class CommandHandler {
 
-	constructor(private extensionUri: vscode.Uri) { }
+	constructor(
+		private extensionUri: vscode.Uri,
+		private sidebarProvider?: TestCaseSidebarProvider
+	) { }
 
 	/**
 	 * 注册所有命令
@@ -19,11 +23,19 @@ export class CommandHandler {
 			vscode.window.showInformationMessage('Hello from AutoTestCase!');
 		});
 
-		// 打开测试用例面板命令
+		// 打开测试用例面板命令（旧版本）
 		const openPanelCommand = vscode.commands.registerCommand('autotestcase.openTestCasePanel', () => {
 			const activeEditor = vscode.window.activeTextEditor;
 			const filePath = activeEditor?.document.fileName;
 			TestCasePanel.createOrShow(this.extensionUri, filePath);
+		});
+
+		// 打开测试用例侧边栏命令（新版本）
+		const openSidebarCommand = vscode.commands.registerCommand('autotestcase.openTestCaseSidebar', () => {
+			// 显示辅助侧边栏
+			vscode.commands.executeCommand('workbench.action.toggleAuxiliaryBar');
+			// 然后显示我们的视图
+			vscode.commands.executeCommand('workbench.view.extension.autotestcase-auxiliary');
 		});
 
 		// 运行 C++ 程序命令
@@ -34,6 +46,7 @@ export class CommandHandler {
 		// 注册所有命令到上下文
 		context.subscriptions.push(helloWorldCommand);
 		context.subscriptions.push(openPanelCommand);
+		context.subscriptions.push(openSidebarCommand);
 		context.subscriptions.push(runCppCommand);
 	}
 
