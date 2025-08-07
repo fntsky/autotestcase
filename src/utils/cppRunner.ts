@@ -9,7 +9,7 @@ const execAsync = promisify(exec);
  * 负责编译和执行 C++ 文件
  */
 export class CppRunner {
-	
+
 	/**
 	 * 运行 C++ 文件
 	 * @param filePath C++ 文件路径
@@ -18,14 +18,14 @@ export class CppRunner {
 	 */
 	public async runCppFile(filePath: string, input: string): Promise<string> {
 		const fileBaseName = filePath.replace(/\.cpp$/, '');
-		
+
 		try {
 			// 编译阶段
 			await this.compileCppFile(filePath, fileBaseName);
-			
+
 			// 运行阶段
 			const output = await this.executeCppProgram(fileBaseName, input);
-			
+
 			return output;
 		} catch (error) {
 			throw error;
@@ -41,7 +41,7 @@ export class CppRunner {
 		try {
 			const compileCommand = `g++ "${sourceFile}" -o "${outputFile}"`;
 			const { stderr } = await execAsync(compileCommand);
-			
+
 			if (stderr && stderr.trim()) {
 				throw new Error(`编译错误:\n${stderr}`);
 			}
@@ -68,19 +68,19 @@ export class CppRunner {
 				}
 
 				let result = '';
-				
+
 				// 只显示程序输出，不显示输入
 				if (stdout && stdout.trim()) {
-					result = `输出:\n${stdout.trim()}`;
+					result = `${stdout.trim()}`;
 				} else {
 					result = '程序执行完成，无输出';
 				}
-				
+
 				// 如果有错误输出，也显示出来
 				if (stderr && stderr.trim()) {
 					result += `\n\n错误输出:\n${stderr.trim()}`;
 				}
-				
+
 				resolve(result);
 			});
 

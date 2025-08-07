@@ -42,6 +42,11 @@ function clearInput() {
     const testInput = document.getElementById('testInput');
     testInput.value = '';
 
+    // 清空当前测试用例的状态
+    if (testCases.length > 0 && activeTestCaseIndex >= 0) {
+        updateTestCaseStatus(activeTestCaseIndex, '');
+    }
+
     vscode.postMessage({
         type: 'clearInput'
     });
@@ -50,6 +55,10 @@ function clearInput() {
 // 选择测试用例
 function selectTestCase(index) {
     activeTestCaseIndex = index;
+
+    // 隐藏之前的比对结果（但不清空状态）
+    hideCompareResult();
+
     vscode.postMessage({
         type: 'selectTestCase',
         index: index
@@ -61,19 +70,25 @@ function createTestCaseTabs(testCaseList) {
     testCases = testCaseList;
     const tabsContainer = document.getElementById('testCaseTabs');
 
-    if (testCases.length <= 1) {
+    // 如果没有测试用例，隐藏选项卡
+    if (testCases.length === 0) {
         tabsContainer.classList.remove('show');
         return;
     }
 
+    // 始终显示选项卡，即使只有一个样例
     tabsContainer.classList.add('show');
     tabsContainer.innerHTML = '';
 
     testCases.forEach((testCase, index) => {
         const tab = document.createElement('div');
         tab.className = 'test-case-tab';
-        tab.textContent = `样例 ${index + 1}`;
+        tab.innerHTML = `
+            <span class="tab-text">样例 ${index + 1}</span>
+            <span class="tab-status" id="tabStatus${index}"></span>
+        `;
         tab.onclick = () => selectTestCase(index);
+        tab.setAttribute('data-index', index);
 
         if (index === 0) {
             tab.classList.add('active');
@@ -94,13 +109,130 @@ function setActiveTab(index) {
         }
     });
     activeTestCaseIndex = index;
-} function clearResult() {
+}
+
+function clearResult() {
     const testResult = document.getElementById('testResult');
     testResult.value = '';
+
+    // 清空比对结果
+    hideCompareResult();
+
+    // 清空当前测试用例的状态
+    if (testCases.length > 0 && activeTestCaseIndex >= 0) {
+        updateTestCaseStatus(activeTestCaseIndex, '');
+    }
 
     vscode.postMessage({
         type: 'clearResult'
     });
+}
+
+// 手动比对当前输出
+function manualCompare() {
+    const testResult = document.getElementById('testResult');
+    const actualOutput = testResult.value;
+
+    if (!actualOutput.trim()) {
+        updateCompareResult({
+            success: false,
+            message: '没有输出结果可供比对'
+        });
+        return;
+    }
+
+    vscode.postMessage({
+        type: 'compareOutput',
+        actualOutput: actualOutput,
+        testCaseIndex: activeTestCaseIndex
+    });
+}
+
+// 运行所有测试用例
+function runAllTestCases() {
+    vscode.postMessage({
+        type: 'runAllTestCases'
+    });
+}
+
+// 更新测试用例状态
+function updateTestCaseStatus(index, status) {
+    const statusElement = document.getElementById(`tabStatus${index}`);
+    if (!statusElement) return;
+
+    switch (status) {
+        case 'running':
+            statusElement.textContent = '🔄';
+            statusElement.title = '运行中...';
+            break;
+        case 'passed':
+            statusElement.textContent = '✅';
+            statusElement.title = '通过';
+            break;
+        case 'failed':
+            statusElement.textContent = '❌';
+            statusElement.title = '失败';
+            break;
+        case 'error':
+            statusElement.textContent = '⚠️';
+            statusElement.title = '错误';
+            break;
+        default:
+            statusElement.textContent = '';
+            statusElement.title = '';
+    }
+}
+
+// 重置所有测试用例状态
+function resetAllTestCaseStatus() {
+    testCases.forEach((_, index) => {
+        updateTestCaseStatus(index, '');
+    });
+}
+
+// 更新比对结果显示
+function updateCompareResult(result) {
+    const compareResult = document.getElementById('compareResult');
+    const compareMessage = document.getElementById('compareMessage');
+    const compareDetails = document.getElementById('compareDetails');
+    const expectedOutputSection = document.getElementById('expectedOutputSection');
+    const expectedOutput = document.getElementById('expectedOutput');
+
+    compareResult.classList.add('show');
+    compareMessage.textContent = result.message;
+
+    if (result.success) {
+        compareResult.className = 'compare-result show success';
+    } else {
+        compareResult.className = 'compare-result show failed';
+    }
+
+    // 显示详细信息
+    if (result.details) {
+        // 显示期望输出
+        if (result.details.expected) {
+            expectedOutput.textContent = result.details.expected;
+            expectedOutputSection.classList.add('show');
+        }
+
+        // 显示差异信息
+        if (result.details.diff) {
+            compareDetails.textContent = result.details.diff;
+        } else if (!result.success) {
+            compareDetails.textContent = `期望输出:\n${result.details.expected}\n\n实际输出:\n${result.details.actual}`;
+        } else {
+            compareDetails.textContent = '';
+        }
+    }
+}
+
+// 隐藏比对结果
+function hideCompareResult() {
+    const compareResult = document.getElementById('compareResult');
+    const expectedOutputSection = document.getElementById('expectedOutputSection');
+
+    compareResult.classList.remove('show');
+    expectedOutputSection.classList.remove('show');
 }
 
 // 更新获取状态
@@ -136,6 +268,18 @@ window.addEventListener('message', event => {
             break;
         case 'updateResult':
             updateResult(message.value);
+            break;
+        case 'updateCompareResult':
+            updateCompareResult(message.result);
+            break;
+        case 'updateTestCaseStatus':
+            updateTestCaseStatus(message.index, message.status);
+            break;
+        case 'resetAllTestCaseStatus':
+            resetAllTestCaseStatus();
+            break;
+        case 'updateAllTestsSummary':
+            // 可以在此处添加汇总显示逻辑
             break;
         case 'clearInput':
             const inputElement = document.getElementById('testInput');
