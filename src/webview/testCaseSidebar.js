@@ -1,6 +1,10 @@
 // VS Code API
 const vscode = acquireVsCodeApi();
 
+// 全局变量
+let testCases = [];
+let activeTestCaseIndex = 0;
+
 // 全局函数供HTML调用
 function fetchSample() {
     const urlInput = document.getElementById('urlInput');
@@ -43,7 +47,54 @@ function clearInput() {
     });
 }
 
-function clearResult() {
+// 选择测试用例
+function selectTestCase(index) {
+    activeTestCaseIndex = index;
+    vscode.postMessage({
+        type: 'selectTestCase',
+        index: index
+    });
+}
+
+// 创建测试用例选项卡
+function createTestCaseTabs(testCaseList) {
+    testCases = testCaseList;
+    const tabsContainer = document.getElementById('testCaseTabs');
+
+    if (testCases.length <= 1) {
+        tabsContainer.classList.remove('show');
+        return;
+    }
+
+    tabsContainer.classList.add('show');
+    tabsContainer.innerHTML = '';
+
+    testCases.forEach((testCase, index) => {
+        const tab = document.createElement('div');
+        tab.className = 'test-case-tab';
+        tab.textContent = `样例 ${index + 1}`;
+        tab.onclick = () => selectTestCase(index);
+
+        if (index === 0) {
+            tab.classList.add('active');
+        }
+
+        tabsContainer.appendChild(tab);
+    });
+}
+
+// 设置活跃选项卡
+function setActiveTab(index) {
+    const tabs = document.querySelectorAll('.test-case-tab');
+    tabs.forEach((tab, i) => {
+        if (i === index) {
+            tab.classList.add('active');
+        } else {
+            tab.classList.remove('active');
+        }
+    });
+    activeTestCaseIndex = index;
+} function clearResult() {
     const testResult = document.getElementById('testResult');
     testResult.value = '';
 
@@ -76,6 +127,12 @@ window.addEventListener('message', event => {
         case 'setSampleData':
             const testInput = document.getElementById('testInput');
             testInput.value = message.value;
+            break;
+        case 'setTestCases':
+            createTestCaseTabs(message.testCases);
+            break;
+        case 'setActiveTab':
+            setActiveTab(message.index);
             break;
         case 'updateResult':
             updateResult(message.value);

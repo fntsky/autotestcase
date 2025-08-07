@@ -12,6 +12,7 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
     private _testInput: string = '';
     private _testResult: string = '';
     private _cppRunner: CppRunner;
+    private _testCases: TestCase[] = []; // 存储多个测试用例
 
     constructor(private readonly _extensionUri: vscode.Uri) {
         this._cppRunner = new CppRunner();
@@ -53,6 +54,9 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                 case 'fetchSample':
                     await this._fetchSampleFromUrl(message.url);
                     break;
+                case 'selectTestCase':
+                    this._selectTestCase(message.index);
+                    break;
             }
         });
     }
@@ -80,18 +84,19 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                 const { testCases, title } = result.data;
 
                 if (testCases.length > 0) {
-                    const combinedInput = testCases.map((testCase: TestCase, index: number) => {
-                        if (testCases.length > 1) {
-                            return `// ${testCase.description || `测试用例 ${index + 1}`}\n${testCase.input}`;
-                        }
-                        return testCase.input;
-                    }).join('\n\n');
+                    // 存储所有测试用例
+                    this._testCases = testCases;
 
-                    this._testInput = combinedInput;
+                    // 发送测试用例数据到前端
                     this._view?.webview.postMessage({
-                        type: 'setSampleData',
-                        value: combinedInput
+                        type: 'setTestCases',
+                        testCases: testCases
                     });
+
+                    // 默认选择第一个测试用例
+                    if (testCases.length > 0) {
+                        this._selectTestCase(0);
+                    }
 
                     this._view?.webview.postMessage({
                         type: 'updateFetchStatus',
@@ -117,6 +122,26 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                 type: 'updateFetchStatus',
                 status: 'error',
                 message: `获取失败: ${error}`
+            });
+        }
+    }
+
+    /**
+     * 选择指定的测试用例
+     */
+    private _selectTestCase(index: number) {
+        if (index >= 0 && index < this._testCases.length) {
+            const testCase = this._testCases[index];
+            this._testInput = testCase.input;
+
+            this._view?.webview.postMessage({
+                type: 'setSampleData',
+                value: testCase.input
+            });
+
+            this._view?.webview.postMessage({
+                type: 'setActiveTab',
+                index: index
             });
         }
     }
@@ -325,6 +350,44 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                         display: block;
                     }
 
+                    /* 测试用例选项卡样式 */
+                    .test-case-tabs {
+                        display: none; /* 默认隐藏，有多个测试用例时显示 */
+                        flex-direction: row;
+                        gap: 4px;
+                        margin-bottom: 8px;
+                        overflow-x: auto;
+                        padding: 2px 0;
+                    }
+
+                    .test-case-tabs.show {
+                        display: flex;
+                    }
+
+                    .test-case-tab {
+                        padding: 4px 8px;
+                        border: 1px solid var(--vscode-button-border);
+                        background-color: var(--vscode-button-secondaryBackground);
+                        color: var(--vscode-button-secondaryForeground);
+                        cursor: pointer;
+                        border-radius: 3px;
+                        font-size: 10px;
+                        white-space: nowrap;
+                        min-width: 0;
+                        flex-shrink: 0;
+                        text-align: center;
+                    }
+
+                    .test-case-tab:hover {
+                        background-color: var(--vscode-button-secondaryHoverBackground);
+                    }
+
+                    .test-case-tab.active {
+                        background-color: var(--vscode-button-background);
+                        color: var(--vscode-button-foreground);
+                        border-color: var(--vscode-button-border);
+                    }
+
                     /* 侧边栏专用样式优化 */
                     @media (max-width: 400px) {
                         .button-group {
@@ -352,6 +415,10 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                     <!-- 测试输入区域 -->
                     <div class="section">
                         <div class="section-title">📝 测试输入</div>
+                        <!-- 测试用例选项卡 -->
+                        <div id="testCaseTabs" class="test-case-tabs">
+                            <!-- 动态生成的选项卡将插入这里 -->
+                        </div>
                         <textarea id="testInput" placeholder="在此输入测试用例数据..."></textarea>
                         <div class="button-group">
                             <button class="primary-button" onclick="runTest()">▶ 运行</button>
