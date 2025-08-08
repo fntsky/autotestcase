@@ -2,7 +2,7 @@
   "name": "autotestcase",
   "displayName": "AutoTestCase",
   "description": "A extension to help test case.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "engines": {
     "vscode": "^1.102.0"
   },
@@ -88,7 +88,8 @@
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && npm run copy-resources",
+    "copy-resources": "cp -r src/webview/*.html out/webview/ && cp -r src/webview/*.js out/webview/",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",

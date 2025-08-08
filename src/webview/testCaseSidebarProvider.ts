@@ -1,6 +1,4 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs';
-import * as path from 'path';
 import { CppRunner } from '../utils/cppRunner';
 import { parseOJUrl, TestCase } from '../api';
 
@@ -35,7 +33,7 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
         this._cppRunner = new CppRunner();
     }
 
-    public resolveWebviewView(
+    public async resolveWebviewView(
         webviewView: vscode.WebviewView,
         context: vscode.WebviewViewResolveContext,
         _token: vscode.CancellationToken,
@@ -45,11 +43,12 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
         webviewView.webview.options = {
             enableScripts: true,
             localResourceRoots: [
-                vscode.Uri.joinPath(this._extensionUri, 'src', 'webview')
+                vscode.Uri.joinPath(this._extensionUri, 'out'),
+                vscode.Uri.joinPath(this._extensionUri, 'src')
             ]
         };
 
-        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
+        webviewView.webview.html = await this._getHtmlForWebview(webviewView.webview);
 
         // 处理来自webview的消息
         webviewView.webview.onDidReceiveMessage(async (message) => {
@@ -481,20 +480,36 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
     /**
      * 生成 WebView 的 HTML 内容 - 专为侧边栏优化
      */
-    private _getHtmlForWebview(webview: vscode.Webview) {
-        // 获取资源路径
-        const jsPath = vscode.Uri.joinPath(this._extensionUri, 'src', 'webview', 'testCaseSidebar.js');
-        const htmlPath = vscode.Uri.joinPath(this._extensionUri, 'src', 'webview', 'testCaseSidebar.html');
-        const scriptUri = webview.asWebviewUri(jsPath);
+    private async _getHtmlForWebview(webview: vscode.Webview): Promise<string> {
+        // 获取资源路径 - 优先尝试out目录（生产环境），然后尝试src目录（开发环境）
+        const jsPathOut = vscode.Uri.joinPath(this._extensionUri, 'out', 'webview', 'testCaseSidebar.js');
+        const htmlPathOut = vscode.Uri.joinPath(this._extensionUri, 'out', 'webview', 'testCaseSidebar.html');
+        const jsPathSrc = vscode.Uri.joinPath(this._extensionUri, 'src', 'webview', 'testCaseSidebar.js');
+        const htmlPathSrc = vscode.Uri.joinPath(this._extensionUri, 'src', 'webview', 'testCaseSidebar.html');
+
+        let scriptUri: vscode.Uri;
+        let htmlPath: vscode.Uri;
+
+        try {
+            // 优先尝试从out目录读取（生产环境）
+            await vscode.workspace.fs.stat(htmlPathOut);
+            htmlPath = htmlPathOut;
+            scriptUri = webview.asWebviewUri(jsPathOut);
+        } catch {
+            // 如果out目录没有文件，从src目录读取（开发环境）
+            htmlPath = htmlPathSrc;
+            scriptUri = webview.asWebviewUri(jsPathSrc);
+        }
 
         try {
             // 读取HTML文件内容
-            let htmlContent = fs.readFileSync(htmlPath.fsPath, 'utf8');
+            const htmlContent = await vscode.workspace.fs.readFile(htmlPath);
+            let htmlString = Buffer.from(htmlContent).toString('utf8');
 
             // 替换脚本URI占位符
-            htmlContent = htmlContent.replace('{{SCRIPT_URI}}', scriptUri.toString());
+            htmlString = htmlString.replace('{{SCRIPT_URI}}', scriptUri.toString());
 
-            return htmlContent;
+            return htmlString;
         } catch (error) {
             console.error('Failed to read HTML file:', error);
             // 如果读取失败，返回一个基本的错误页面
@@ -511,9 +526,7 @@ export class TestCaseSidebarProvider implements vscode.WebviewViewProvider {
                 </html>
             `;
         }
-    }
-
-    /**
+    }    /**
      * 显示视图
      */
     public show() {
