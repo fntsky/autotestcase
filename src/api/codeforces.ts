@@ -1,4 +1,5 @@
 import { OJParser, ParseResult, ProblemInfo, TestCase } from './base';
+import * as Cheerio from 'cheerio';
 
 /**
  * Codeforces 平台解析器
@@ -17,7 +18,8 @@ export class CodeforcesParser extends OJParser {
     async parse(url: string): Promise<ParseResult> {
         try {
             const html = await this.fetchPage(url);
-            const problemInfo = this.extractProblemInfo(html, url);
+            const $ = Cheerio.load(html);
+            const problemInfo = this.extractProblemInfo($, url);
 
             return {
                 success: true,
@@ -34,19 +36,19 @@ export class CodeforcesParser extends OJParser {
     /**
      * 提取题目信息
      */
-    private extractProblemInfo(html: string, url: string): ProblemInfo {
-        const title = this.extractTitle(html);
-        const testCases = this.extractTestCases(html);
-        const timeLimit = this.extractTimeLimit(html);
-        const memoryLimit = this.extractMemoryLimit(html);
-        const tags = this.extractTags(html);
+    private extractProblemInfo($: Cheerio.CheerioAPI, url: string): ProblemInfo {
+        const title = this.extractTitle($);
+        const testCases = this.extractTestCases($);
+        // const timeLimit = this.extractTimeLimit($);
+        // const memoryLimit = this.extractMemoryLimit($);
+        // const tags = this.extractTags($);
 
         return {
             title,
             url,
-            timeLimit,
-            memoryLimit,
-            tags,
+            // timeLimit,
+            // memoryLimit,
+            // tags,
             testCases
         };
     }
@@ -54,54 +56,38 @@ export class CodeforcesParser extends OJParser {
     /**
      * 提取题目标题
      */
-    private extractTitle(html: string): string {
-        const titleMatch = html.match(/<div[^>]*class="title"[^>]*>([^<]+)<\/div>/);
-        if (titleMatch) {
-            return this.cleanText(titleMatch[1]);
-        }
+    private extractTitle($: Cheerio.CheerioAPI): string {
 
-        // 备用方案
-        const h3Match = html.match(/<h3[^>]*>([^<]+)<\/h3>/);
-        if (h3Match) {
-            return this.cleanText(h3Match[1]);
+        const titleElement = $('div.problem-statement > div.header > div.title');
+        if (titleElement.length > 0) {
+            return this.cleanText(titleElement.text());
         }
-
         return '未知题目';
     }
 
     /**
      * 提取测试用例
      */
-    protected extractTestCases(html: string): TestCase[] {
+    protected extractTestCases($: Cheerio.CheerioAPI): TestCase[] {
         const testCases: TestCase[] = [];
-
-        // Codeforces 的样例通常在 sample-test div 中
-        const sampleSection = html.match(/<div[^>]*class="sample-test"[^>]*>([\s\S]*?)<\/div>/);
-        if (!sampleSection) {
-            return this.extractFallbackSamples(html);
-        }
-
-        const sampleHtml = sampleSection[1];
-
-        // 提取输入样例
-        const inputMatches = Array.from(sampleHtml.matchAll(/<div[^>]*class="input"[^>]*>[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/g));
-        const outputMatches = Array.from(sampleHtml.matchAll(/<div[^>]*class="output"[^>]*>[\s\S]*?<pre[^>]*>([\s\S]*?)<\/pre>/g));
-
-        const minLength = Math.min(inputMatches.length, outputMatches.length);
-
-        for (let i = 0; i < minLength; i++) {
-            const input = this.cleanSampleText(inputMatches[i][1]);
-            const output = this.cleanSampleText(outputMatches[i][1]);
-
-            if (input && output) {
-                testCases.push({
-                    input,
-                    output,
-                    description: `Sample ${i + 1}`
+        const postTitleInput = $('div > div.input > pre');
+        const postTitleOutput = $('div > div.output > pre');
+        //可能会有多个样例
+        postTitleInput.each((index, element) => {
+            let input: string = '';
+            if (element.children.length > 1) {
+                element.children.forEach(child => {
+                    input += $(child).text().trim() + '\n';
                 });
+            } else {
+                input = $(element).text().trim();
             }
-        }
 
+            console.log(input);
+            const output = postTitleOutput.eq(index).text().trim();
+            testCases.push({ input, output });
+        });
+        console.log(testCases);
         return testCases;
     }
 

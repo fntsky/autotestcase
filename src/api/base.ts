@@ -30,6 +30,9 @@ export interface ParseResult {
     error?: string;
 }
 
+// Import cheerio type
+import { CheerioAPI } from 'cheerio';
+
 /**
  * OJ 平台解析器抽象基类
  */
@@ -78,8 +81,7 @@ export abstract class OJParser {
         return text.replace(/\s+/g, ' ').trim();
     }
 
-    /**
-     * 提取测试用例
-     */
-    protected abstract extractTestCases(html: string): TestCase[];
+    protected abstract extractTestCases(src: string | CheerioAPI): TestCase[];
+
+
 }

@@ -106,6 +106,7 @@
     "typescript": "^5.8.3"
   },
   "dependencies": {
+    "cheerio": "^1.1.2",
     "vsce": "^2.15.0"
   }
 }
